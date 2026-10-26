@@ -1,6 +1,5 @@
 add_library(broa11y_api STATIC
     api.cpp
-    host_class.cpp
     native_tree.cpp
     native_announce.cpp
     native_custom.cpp
