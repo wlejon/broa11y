@@ -39,6 +39,8 @@ as a single text node with cursor and selection (columns count characters).
 | `terminal.h` | `TerminalAccessibility` (grid -> text node mapping) |
 | `bridge.h` | `Bridge`: base lifecycle interface (`initialize`, `shutdown`, `process_events`, `last_error`) |
 | `linux_bridge.h`, `win_bridge.h`, `mac_bridge.h` | Platform-specific bridge implementations |
+| `version.h` | Compile-time version macros (`BROA11Y_VERSION_*`) |
+| `api.h` | Bronze JavaScript API registration entry point (`broa11y_api`) |
 | `broa11y.h` | Master umbrella header (includes current platform bridge) |
 
 ## Platform Bridges
@@ -96,7 +98,7 @@ and print the reason so `ctest` marks them skipped.
 | `test_win_uia` | Windows | Hidden HWND + separate UIA client process | Hidden window serves providers; a second process using `IUIAutomation` (as Narrator does) reads the tree, drives Invoke / Toggle / Value / RangeValue / Text / focus, and checks property, structure, and notification events |
 | `test_linux_atspi` | Linux | Private D-Bus session bus + `at-spi-bus-launcher` + `at-spi2-registryd` | Private session bus with real AT-SPI registry; a second process built on `libatspi` (Orca's library) discovers the app from desktop root, reads the tree, drives actions/values/text/selection/focus, and waits for events |
 | `test_mac_bridge` | macOS | Real `NSWindow` + view | AppKit window traversal reaches tree; elements are read and driven through NSAccessibility protocol |
-| `broa11y_test_api` | Linux / Windows (when API enabled) | Bronze runtime | Bronze JavaScript bindings (`broa11y_api`) and GC stress testing |
+| `broa11y_test_api`, `broa11y_test_api_gc_stress` | Linux / Windows / macOS (when API enabled) | Bronze runtime | Bronze JavaScript bindings (`broa11y_api`) and GC stress/poison pass (`BRONZE_GC_STRESS=1;BRONZE_GC_POISON=1`) |
 
 ### Fixtures & CI Skipping
 
