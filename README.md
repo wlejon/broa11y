@@ -15,7 +15,7 @@ bridging UI hierarchies and `<terminal>` elements to OS assistive technologies.
 | Platform | Native API | Dispatch | System Requirements |
 |---|---|---|---|
 | **Linux** | AT-SPI 2 over D-Bus (`sd-bus`) | `poll_fd()` + `process_events()` | `libsystemd` >= 246, `at-spi2-core` |
-| **Windows** | UI Automation server providers | Window message loop (STA) | `UIAutomationCore`, `ole32`, `oleaut32` |
+| **Windows** | UI Automation server providers | Window message loop (STA) | `UIAutomationCore`, `comctl32`, `ole32`, `oleaut32` |
 | **macOS** | `NSAccessibilityElement` | Main run loop | `AppKit` (Objective-C++ ARC) |
 
 The application owns a `Tree` of `Node`s and updates it directly or via
@@ -78,7 +78,7 @@ target_link_libraries(your_target PRIVATE broa11y::broa11y)
 ```
 
 Options: `BROA11Y_BUILD_TESTS`, `BROA11Y_COVERAGE`, `BROA11Y_ENABLE_API`
-(standalone Bronze JS binding).
+(standalone Bronze JS binding; default `ON` when top-level, resolving `bronze` via `bro_dependency()`).
 
 ## Documentation
 
