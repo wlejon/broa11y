@@ -1,6 +1,8 @@
 #include "host_a11y_internal.h"
 #include "arg_reader.h"
 #include "object_builder.h"
+#include "embed/embed_bind.h"
+#include "embed/embed_host_class.h"
 
 #include <cctype>
 #include <string>
@@ -74,11 +76,353 @@ std::string stateToString(State state) {
     return std::string(state_to_string(state));
 }
 
+struct A11yNodeHandle {
+    NodeId id = kInvalidNodeId;
+
+    bool clearValue() noexcept {
+        auto tree = activeTree();
+        if (!tree) return false;
+        auto n = tree->get_node(id);
+        if (!n) return false;
+        n->clear_value();
+        return true;
+    }
+    bool focus() noexcept {
+        auto tree = activeTree();
+        return tree && tree->set_focus(id);
+    }
+    bool activate() noexcept {
+        auto tree = activeTree();
+        if (!tree) return false;
+        auto n = tree->get_node(id);
+        return n && n->perform_action(kActionActivate);
+    }
+};
+
+ev::HostClass g_a11yNodeClass;
+
+NodeId nodeIdOf(Value self) {
+    auto* h = static_cast<A11yNodeHandle*>(g_a11yNodeClass.unwrap(self));
+    return h ? h->id : kInvalidNodeId;
+}
+
+void decorateA11yNode(ObjectBuilder& b) {
+    b.def("hasState", 1, [](Value self, std::span<const Value> args) -> Value {
+        const NodeId id = nodeIdOf(self);
+        ArgReader reader(args);
+        if (!reader.isString(0)) return ev::fromBool(false);
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
+        State s = parseState(reader.getString(0));
+        if (s == State::Count) return ev::fromBool(false);
+        return ev::fromBool(n->has_state(s));
+    });
+
+    b.def("setName", 1, [](Value self, std::span<const Value> args) -> Value {
+        const NodeId id = nodeIdOf(self);
+        ArgReader reader(args);
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
+        n->set_name(reader.getString(0));
+        return ev::fromBool(true);
+    });
+
+    b.def("setRole", 1, [](Value self, std::span<const Value> args) -> Value {
+        const NodeId id = nodeIdOf(self);
+        ArgReader reader(args);
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
+        Role r = parseRole(reader.getString(0));
+        n->set_role(r);
+        return ev::fromBool(true);
+    });
+
+    b.def("setDescription", 1, [](Value self, std::span<const Value> args) -> Value {
+        const NodeId id = nodeIdOf(self);
+        ArgReader reader(args);
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
+        n->set_description(reader.getString(0));
+        return ev::fromBool(true);
+    });
+
+    b.def("setBounds", 4, [](Value self, std::span<const Value> args) -> Value {
+        const NodeId id = nodeIdOf(self);
+        ArgReader reader(args);
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
+        if (reader.isObject(0)) {
+            const auto& o = reader.getPersistent(0);
+            RectF r{
+                .x = ArgReader::getPropDouble(o, "x"),
+                .y = ArgReader::getPropDouble(o, "y"),
+                .width = ArgReader::getPropDouble(o, "width", ArgReader::getPropDouble(o, "w")),
+                .height = ArgReader::getPropDouble(o, "height", ArgReader::getPropDouble(o, "h"))
+            };
+            n->set_bounds(r);
+            return ev::fromBool(true);
+        }
+        RectF r{
+            .x = reader.getDouble(0),
+            .y = reader.getDouble(1),
+            .width = reader.getDouble(2),
+            .height = reader.getDouble(3)
+        };
+        n->set_bounds(r);
+        return ev::fromBool(true);
+    });
+
+    b.def("setState", 2, [](Value self, std::span<const Value> args) -> Value {
+        const NodeId id = nodeIdOf(self);
+        ArgReader reader(args);
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
+        State s = parseState(reader.getString(0));
+        if (s == State::Count) return ev::fromBool(false);
+        bool val = reader.has(1) ? reader.getBool(1) : true;
+        n->set_state(s, val);
+        return ev::fromBool(true);
+    });
+
+    b.def("setValue", 4, [](Value self, std::span<const Value> args) -> Value {
+        const NodeId id = nodeIdOf(self);
+        ArgReader reader(args);
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
+        if (reader.isObject(0)) {
+            const auto& o = reader.getPersistent(0);
+            ValueRange vr{
+                .current = ArgReader::getPropDouble(o, "current"),
+                .minimum = ArgReader::getPropDouble(o, "minimum", ArgReader::getPropDouble(o, "min", 0.0)),
+                .maximum = ArgReader::getPropDouble(o, "maximum", ArgReader::getPropDouble(o, "max", 100.0)),
+                .step = ArgReader::getPropDouble(o, "step", 1.0)
+            };
+            n->set_value(vr);
+            return ev::fromBool(true);
+        }
+        ValueRange vr{
+            .current = reader.getDouble(0),
+            .minimum = reader.has(1) ? reader.getDouble(1) : 0.0,
+            .maximum = reader.has(2) ? reader.getDouble(2) : 100.0,
+            .step = reader.has(3) ? reader.getDouble(3) : 1.0
+        };
+        n->set_value(vr);
+        return ev::fromBool(true);
+    });
+
+    b.def("setText", 1, [](Value self, std::span<const Value> args) -> Value {
+        const NodeId id = nodeIdOf(self);
+        ArgReader reader(args);
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
+        n->set_text(reader.getString(0));
+        return ev::fromBool(true);
+    });
+
+    b.def("setCaretOffset", 1, [](Value self, std::span<const Value> args) -> Value {
+        const NodeId id = nodeIdOf(self);
+        ArgReader reader(args);
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
+        n->set_caret_offset(reader.getInt(0));
+        return ev::fromBool(true);
+    });
+
+    b.def("setSelection", 2, [](Value self, std::span<const Value> args) -> Value {
+        const NodeId id = nodeIdOf(self);
+        ArgReader reader(args);
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
+        if (reader.isObject(0)) {
+            const auto& o = reader.getPersistent(0);
+            TextRange tr{
+                .start_offset = ArgReader::getPropInt(o, "startOffset", ArgReader::getPropInt(o, "start")),
+                .end_offset = ArgReader::getPropInt(o, "endOffset", ArgReader::getPropInt(o, "end"))
+            };
+            n->set_selection(tr);
+            return ev::fromBool(true);
+        }
+        TextRange tr{
+            .start_offset = reader.getInt(0),
+            .end_offset = reader.getInt(1)
+        };
+        n->set_selection(tr);
+        return ev::fromBool(true);
+    });
+
+    b.def("setAttribute", 2, [](Value self, std::span<const Value> args) -> Value {
+        const NodeId id = nodeIdOf(self);
+        ArgReader reader(args);
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
+        n->set_attribute(reader.getString(0), reader.getString(1));
+        return ev::fromBool(true);
+    });
+
+    b.def("getAttribute", 1, [](Value self, std::span<const Value> args) -> Value {
+        const NodeId id = nodeIdOf(self);
+        ArgReader reader(args);
+        auto tree = activeTree();
+        if (!tree) return ev::null();
+        auto n = tree->get_node(id);
+        if (!n) return ev::null();
+        auto attr = n->get_attribute(reader.getString(0));
+        return attr ? ev::fromUtf8(*attr) : ev::null();
+    });
+
+    b.def("addAction", 3, [](Value self, std::span<const Value> args) -> Value {
+        const NodeId id = nodeIdOf(self);
+        ArgReader reader(args);
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
+        if (reader.isObject(0)) {
+            const auto& o = reader.getPersistent(0);
+            ActionDescriptor ad{
+                .name = ArgReader::getPropString(o, "name"),
+                .description = ArgReader::getPropString(o, "description"),
+                .key_binding = ArgReader::getPropString(o, "keyBinding", ArgReader::getPropString(o, "key_binding"))
+            };
+            n->add_action(std::move(ad));
+            return ev::fromBool(true);
+        }
+        ActionDescriptor ad{
+            .name = reader.getString(0),
+            .description = reader.getString(1),
+            .key_binding = reader.getString(2)
+        };
+        n->add_action(std::move(ad));
+        return ev::fromBool(true);
+    });
+
+    b.def("performAction", 2, [](Value self, std::span<const Value> args) -> Value {
+        const NodeId id = nodeIdOf(self);
+        ArgReader reader(args);
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
+        std::string act = reader.getString(0);
+        ActionParams params;
+        if (reader.isObject(1)) {
+            const auto& p = reader.getPersistent(1);
+            std::string strVal = ArgReader::getPropString(p, "stringVal");
+            if (strVal.empty()) strVal = ArgReader::getPropString(p, "value");
+            params.string_val = std::move(strVal);
+
+            double numVal = ArgReader::getPropDouble(p, "numberVal");
+            if (numVal == 0.0 && ArgReader::hasProp(p, "value")) {
+                numVal = ArgReader::getPropDouble(p, "value");
+            }
+            params.number_val = numVal;
+            params.int_val = ArgReader::getPropInt(p, "intVal");
+            if (ArgReader::hasProp(p, "pointVal")) {
+                ev::Persistent pt(ArgReader::getProp(p, "pointVal"));
+                params.point_val.x = ArgReader::getPropDouble(pt, "x");
+                params.point_val.y = ArgReader::getPropDouble(pt, "y");
+            }
+            if (ArgReader::hasProp(p, "rangeVal")) {
+                ev::Persistent r(ArgReader::getProp(p, "rangeVal"));
+                params.range_val.start_offset = ArgReader::getPropInt(r, "startOffset");
+                params.range_val.end_offset = ArgReader::getPropInt(r, "endOffset");
+            }
+        }
+        return ev::fromBool(n->perform_action(act, params));
+    });
+
+    auto onActionFn = [](Value self, std::span<const Value> args) -> Value {
+        const NodeId id = nodeIdOf(self);
+        ArgReader reader(args);
+        if (!reader.isFunction(0)) return ev::fromBool(false);
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
+
+        auto cb = std::make_shared<ev::Persistent>(reader.get(0));
+        n->set_action_handler([cb](NodeId nid, std::string_view act, const ActionParams& params) -> bool {
+            if (!cb || ev::isUndefined(cb->get()) || !ev::isFunction(cb->get())) return false;
+            ObjectBuilder pb;
+            pb.set("stringVal", params.string_val);
+            pb.set("numberVal", params.number_val);
+            pb.set("intVal", static_cast<double>(params.int_val));
+            ObjectBuilder pt;
+            pt.set("x", params.point_val.x);
+            pt.set("y", params.point_val.y);
+            pb.set("pointVal", pt.build());
+            ObjectBuilder tr;
+            tr.set("startOffset", static_cast<double>(params.range_val.start_offset));
+            tr.set("endOffset", static_cast<double>(params.range_val.end_offset));
+            pb.set("rangeVal", tr.build());
+
+            ev::Persistent actP(ev::fromUtf8(act));
+            ev::Persistent pObj(pb.build());
+            ev::Persistent idVal(ev::fromDouble(static_cast<double>(nid)));
+            const Value callArgs[3] = { actP.get(), pObj.get(), idVal.get() };
+            auto res = ev::call(cb->get(), ev::undefined(), std::span<const Value>(callArgs, 3));
+            if (res.thrown) return false;
+            return ev::toBool(res.value);
+        });
+        return ev::fromBool(true);
+    };
+    b.def("onAction", 1, onActionFn);
+    b.def("setActionHandler", 1, onActionFn);
+
+    b.def("getParent", 0, [](Value self, std::span<const Value>) -> Value {
+        const NodeId id = nodeIdOf(self);
+        auto tree = activeTree();
+        if (!tree) return ev::null();
+        auto n = tree->get_node(id);
+        if (!n || !n->parent()) return ev::null();
+        return nodeToJs(n->parent());
+    });
+
+    b.def("getChildren", 0, [](Value self, std::span<const Value>) -> Value {
+        const NodeId id = nodeIdOf(self);
+        auto tree = activeTree();
+        if (!tree) return ev::makeArray(0);
+        auto n = tree->get_node(id);
+        if (!n) return ev::makeArray(0);
+        const auto& cids2 = n->children_ids();
+        ev::Persistent resArr(ev::makeArray(static_cast<uint32_t>(cids2.size())));
+        for (uint32_t i = 0; i < cids2.size(); ++i) {
+            ev::Persistent childObj(nodeToJs(tree->get_node(cids2[i])));
+            resArr.set(ev::setElement(resArr.get(), i, childObj.get()));
+        }
+        return resArr.get();
+    });
+}
+
 Value nodeToJs(const broa11y::Node* node) {
     if (!node) return ev::null();
 
     NodeId id = node->id();
-    ObjectBuilder b;
+    auto handle = std::make_unique<A11yNodeHandle>();
+    handle->id = id;
+    ObjectBuilder b(g_a11yNodeClass.createInstance(std::move(handle)));
 
     b.set("id", static_cast<double>(id));
     b.set("role", roleToString(node->role()));
@@ -163,341 +507,18 @@ Value nodeToJs(const broa11y::Node* node) {
         actArr.set(ev::setElement(actArr.get(), i, itemP.get()));
     }
     b.set("actions", actArr.get());
-
-    // Methods
-    b.def("hasState", 1, [id](Value, std::span<const Value> args) -> Value {
-        ArgReader reader(args);
-        if (!reader.isString(0)) return ev::fromBool(false);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        State s = parseState(reader.getString(0));
-        if (s == State::Count) return ev::fromBool(false);
-        return ev::fromBool(n->has_state(s));
-    });
-
-    b.def("setName", 1, [id](Value, std::span<const Value> args) -> Value {
-        ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        n->set_name(reader.getString(0));
-        return ev::fromBool(true);
-    });
-
-    b.def("setRole", 1, [id](Value, std::span<const Value> args) -> Value {
-        ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        Role r = parseRole(reader.getString(0));
-        n->set_role(r);
-        return ev::fromBool(true);
-    });
-
-    b.def("setDescription", 1, [id](Value, std::span<const Value> args) -> Value {
-        ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        n->set_description(reader.getString(0));
-        return ev::fromBool(true);
-    });
-
-    b.def("setBounds", 4, [id](Value, std::span<const Value> args) -> Value {
-        ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        if (reader.isObject(0)) {
-            const auto& o = reader.getPersistent(0);
-            RectF r{
-                .x = ArgReader::getPropDouble(o, "x"),
-                .y = ArgReader::getPropDouble(o, "y"),
-                .width = ArgReader::getPropDouble(o, "width", ArgReader::getPropDouble(o, "w")),
-                .height = ArgReader::getPropDouble(o, "height", ArgReader::getPropDouble(o, "h"))
-            };
-            n->set_bounds(r);
-            return ev::fromBool(true);
-        }
-        RectF r{
-            .x = reader.getDouble(0),
-            .y = reader.getDouble(1),
-            .width = reader.getDouble(2),
-            .height = reader.getDouble(3)
-        };
-        n->set_bounds(r);
-        return ev::fromBool(true);
-    });
-
-    b.def("setState", 2, [id](Value, std::span<const Value> args) -> Value {
-        ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        State s = parseState(reader.getString(0));
-        if (s == State::Count) return ev::fromBool(false);
-        bool val = reader.has(1) ? reader.getBool(1) : true;
-        n->set_state(s, val);
-        return ev::fromBool(true);
-    });
-
-    b.def("setValue", 4, [id](Value, std::span<const Value> args) -> Value {
-        ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        if (reader.isObject(0)) {
-            const auto& o = reader.getPersistent(0);
-            ValueRange vr{
-                .current = ArgReader::getPropDouble(o, "current"),
-                .minimum = ArgReader::getPropDouble(o, "minimum", ArgReader::getPropDouble(o, "min", 0.0)),
-                .maximum = ArgReader::getPropDouble(o, "maximum", ArgReader::getPropDouble(o, "max", 100.0)),
-                .step = ArgReader::getPropDouble(o, "step", 1.0)
-            };
-            n->set_value(vr);
-            return ev::fromBool(true);
-        }
-        ValueRange vr{
-            .current = reader.getDouble(0),
-            .minimum = reader.has(1) ? reader.getDouble(1) : 0.0,
-            .maximum = reader.has(2) ? reader.getDouble(2) : 100.0,
-            .step = reader.has(3) ? reader.getDouble(3) : 1.0
-        };
-        n->set_value(vr);
-        return ev::fromBool(true);
-    });
-
-    b.def("clearValue", 0, [id](Value, std::span<const Value>) -> Value {
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        n->clear_value();
-        return ev::fromBool(true);
-    });
-
-    b.def("setText", 1, [id](Value, std::span<const Value> args) -> Value {
-        ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        n->set_text(reader.getString(0));
-        return ev::fromBool(true);
-    });
-
-    b.def("setCaretOffset", 1, [id](Value, std::span<const Value> args) -> Value {
-        ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        n->set_caret_offset(reader.getInt(0));
-        return ev::fromBool(true);
-    });
-
-    b.def("setSelection", 2, [id](Value, std::span<const Value> args) -> Value {
-        ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        if (reader.isObject(0)) {
-            const auto& o = reader.getPersistent(0);
-            TextRange tr{
-                .start_offset = ArgReader::getPropInt(o, "startOffset", ArgReader::getPropInt(o, "start")),
-                .end_offset = ArgReader::getPropInt(o, "endOffset", ArgReader::getPropInt(o, "end"))
-            };
-            n->set_selection(tr);
-            return ev::fromBool(true);
-        }
-        TextRange tr{
-            .start_offset = reader.getInt(0),
-            .end_offset = reader.getInt(1)
-        };
-        n->set_selection(tr);
-        return ev::fromBool(true);
-    });
-
-    b.def("setAttribute", 2, [id](Value, std::span<const Value> args) -> Value {
-        ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        n->set_attribute(reader.getString(0), reader.getString(1));
-        return ev::fromBool(true);
-    });
-
-    b.def("getAttribute", 1, [id](Value, std::span<const Value> args) -> Value {
-        ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::null();
-        auto n = tree->get_node(id);
-        if (!n) return ev::null();
-        auto attr = n->get_attribute(reader.getString(0));
-        return attr ? ev::fromUtf8(*attr) : ev::null();
-    });
-
-    b.def("addAction", 3, [id](Value, std::span<const Value> args) -> Value {
-        ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        if (reader.isObject(0)) {
-            const auto& o = reader.getPersistent(0);
-            ActionDescriptor ad{
-                .name = ArgReader::getPropString(o, "name"),
-                .description = ArgReader::getPropString(o, "description"),
-                .key_binding = ArgReader::getPropString(o, "keyBinding", ArgReader::getPropString(o, "key_binding"))
-            };
-            n->add_action(std::move(ad));
-            return ev::fromBool(true);
-        }
-        ActionDescriptor ad{
-            .name = reader.getString(0),
-            .description = reader.getString(1),
-            .key_binding = reader.getString(2)
-        };
-        n->add_action(std::move(ad));
-        return ev::fromBool(true);
-    });
-
-    b.def("focus", 0, [id](Value, std::span<const Value>) -> Value {
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        return ev::fromBool(tree->set_focus(id));
-    });
-
-    b.def("performAction", 2, [id](Value, std::span<const Value> args) -> Value {
-        ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        std::string act = reader.getString(0);
-        ActionParams params;
-        if (reader.isObject(1)) {
-            const auto& p = reader.getPersistent(1);
-            std::string strVal = ArgReader::getPropString(p, "stringVal");
-            if (strVal.empty()) strVal = ArgReader::getPropString(p, "value");
-            params.string_val = std::move(strVal);
-
-            double numVal = ArgReader::getPropDouble(p, "numberVal");
-            if (numVal == 0.0 && ArgReader::hasProp(p, "value")) {
-                numVal = ArgReader::getPropDouble(p, "value");
-            }
-            params.number_val = numVal;
-            params.int_val = ArgReader::getPropInt(p, "intVal");
-            if (ArgReader::hasProp(p, "pointVal")) {
-                ev::Persistent pt(ArgReader::getProp(p, "pointVal"));
-                params.point_val.x = ArgReader::getPropDouble(pt, "x");
-                params.point_val.y = ArgReader::getPropDouble(pt, "y");
-            }
-            if (ArgReader::hasProp(p, "rangeVal")) {
-                ev::Persistent r(ArgReader::getProp(p, "rangeVal"));
-                params.range_val.start_offset = ArgReader::getPropInt(r, "startOffset");
-                params.range_val.end_offset = ArgReader::getPropInt(r, "endOffset");
-            }
-        }
-        return ev::fromBool(n->perform_action(act, params));
-    });
-
-    b.def("click", 0, [id](Value, std::span<const Value>) -> Value {
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        return ev::fromBool(n->perform_action(kActionActivate));
-    });
-
-    b.def("activate", 0, [id](Value, std::span<const Value>) -> Value {
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-        return ev::fromBool(n->perform_action(kActionActivate));
-    });
-
-    b.def("onAction", 1, [id](Value, std::span<const Value> args) -> Value {
-        ArgReader reader(args);
-        if (!reader.isFunction(0)) return ev::fromBool(false);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-
-        auto cb = std::make_shared<ev::Persistent>(reader.get(0));
-        n->set_action_handler([cb](NodeId nid, std::string_view act, const ActionParams& params) -> bool {
-            if (!cb || ev::isUndefined(cb->get()) || !ev::isFunction(cb->get())) return false;
-            ObjectBuilder pb;
-            pb.set("stringVal", params.string_val);
-            pb.set("numberVal", params.number_val);
-            pb.set("intVal", static_cast<double>(params.int_val));
-            ObjectBuilder pt;
-            pt.set("x", params.point_val.x);
-            pt.set("y", params.point_val.y);
-            pb.set("pointVal", pt.build());
-            ObjectBuilder tr;
-            tr.set("startOffset", static_cast<double>(params.range_val.start_offset));
-            tr.set("endOffset", static_cast<double>(params.range_val.end_offset));
-            pb.set("rangeVal", tr.build());
-
-            ev::Persistent actP(ev::fromUtf8(act));
-            ev::Persistent pObj(pb.build());
-            ev::Persistent idVal(ev::fromDouble(static_cast<double>(nid)));
-            const Value callArgs[3] = { actP.get(), pObj.get(), idVal.get() };
-            auto res = ev::call(cb->get(), ev::undefined(), std::span<const Value>(callArgs, 3));
-            if (res.thrown) return false;
-            return ev::toBool(res.value);
-        });
-        return ev::fromBool(true);
-    });
-
-    b.def("setActionHandler", 1, [id](Value thisVal, std::span<const Value> args) -> Value {
-        Value onFn = ev::getProperty(thisVal, "onAction");
-        if (ev::isFunction(onFn)) {
-            auto res = ev::call(onFn, thisVal, args);
-            return res.thrown ? ev::fromBool(false) : res.value;
-        }
-        return ev::fromBool(false);
-    });
-
-    b.def("getParent", 0, [id](Value, std::span<const Value>) -> Value {
-        auto tree = activeTree();
-        if (!tree) return ev::null();
-        auto n = tree->get_node(id);
-        if (!n || !n->parent()) return ev::null();
-        return nodeToJs(n->parent());
-    });
-
-    b.def("getChildren", 0, [id](Value, std::span<const Value>) -> Value {
-        auto tree = activeTree();
-        if (!tree) return ev::makeArray(0);
-        auto n = tree->get_node(id);
-        if (!n) return ev::makeArray(0);
-        const auto& cids2 = n->children_ids();
-        ev::Persistent resArr(ev::makeArray(static_cast<uint32_t>(cids2.size())));
-        for (uint32_t i = 0; i < cids2.size(); ++i) {
-            ev::Persistent childObj(nodeToJs(tree->get_node(cids2[i])));
-            resArr.set(ev::setElement(resArr.get(), i, childObj.get()));
-        }
-        return resArr.get();
-    });
-
     return b.build();
 }
 
 void installTreeOnto(Value a11yObj) {
+    ev::bindClass<A11yNodeHandle, &g_a11yNodeClass>(g_a11yNodeClass, "A11yNode")
+        .method<&A11yNodeHandle::clearValue>("clearValue")
+        .method<&A11yNodeHandle::focus>("focus")
+        .method<&A11yNodeHandle::activate>("click")
+        .method<&A11yNodeHandle::activate>("activate")
+        .decorate(decorateA11yNode)
+        .install();
+
     ObjectBuilder a11y(a11yObj);
 
     // bro.a11y.getRootNode() -> Object | null
