@@ -319,6 +319,8 @@ void WinBridge::process_events() {}
 
 bool WinBridge::is_active() const noexcept { return impl_->active(); }
 
+bool WinBridge::has_listeners() const noexcept { return impl_->active() && UiaClientsAreListening(); }
+
 std::string WinBridge::last_error() const { return impl_->error(); }
 
 } // namespace broa11y

@@ -32,6 +32,10 @@ public:
     virtual void process_events() = 0;
     [[nodiscard]] virtual std::string_view name() const noexcept = 0;
     [[nodiscard]] virtual bool is_active() const noexcept = 0;
+    // Whether an assistive technology may be reading the tree now. Keeping
+    // the tree in step with a changing document is only worth its cost while
+    // one is; a platform that cannot tell answers is_active().
+    [[nodiscard]] virtual bool has_listeners() const noexcept { return is_active(); }
     // Why initialize() failed, or the last error since; empty when none.
     [[nodiscard]] virtual std::string last_error() const = 0;
 };

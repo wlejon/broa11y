@@ -35,6 +35,8 @@ public:
     void process_events() override;
     [[nodiscard]] std::string_view name() const noexcept override { return "UI Automation (Windows)"; }
     [[nodiscard]] bool is_active() const noexcept override;
+    // UiaClientsAreListening: a UI Automation client has subscribed to events.
+    [[nodiscard]] bool has_listeners() const noexcept override;
     [[nodiscard]] std::string last_error() const override;
 
 private:

@@ -15,6 +15,7 @@ namespace {
 std::mutex g_tree_mu;
 std::shared_ptr<broa11y::Tree> g_custom_tree;
 std::shared_ptr<broa11y::Tree> g_default_tree;
+std::function<void()> g_before_read;
 
 std::mutex g_bridge_mu;
 std::shared_ptr<broa11y::Bridge> g_custom_bridge;
@@ -159,6 +160,21 @@ void removeTreeListener() {
 }
 
 std::shared_ptr<broa11y::Tree> activeTree() {
+    // The owner's hook first, outside the lock (it writes the tree, and may
+    // ask for it); a read it causes does not call it again.
+    static thread_local bool t_inHook = false;
+    if (!t_inHook) {
+        std::function<void()> hook;
+        {
+            std::lock_guard lock(g_tree_mu);
+            if (g_custom_tree) hook = g_before_read;
+        }
+        if (hook) {
+            t_inHook = true;
+            hook();
+            t_inHook = false;
+        }
+    }
     std::lock_guard lock(g_tree_mu);
     if (g_custom_tree) return g_custom_tree;
     if (!g_default_tree) {
@@ -189,6 +205,11 @@ void setTree(std::shared_ptr<broa11y::Tree> tree) {
 
 std::shared_ptr<broa11y::Tree> getTree() {
     return activeTree();
+}
+
+void setBeforeRead(std::function<void()> hook) {
+    std::lock_guard lock(g_tree_mu);
+    g_before_read = std::move(hook);
 }
 
 std::shared_ptr<broa11y::Bridge> activeBridge() {
