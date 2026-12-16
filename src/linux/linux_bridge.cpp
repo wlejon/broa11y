@@ -2,6 +2,7 @@
 #include "common/text_util.h"
 #include "linux/atspi_server.h"
 
+#include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -78,9 +79,10 @@ int Server::append_app_ref(sd_bus_message* m) const {
 }
 
 int Server::append_cache_item(sd_bus_message* m, const Target& t) const {
+    const Node* n = t.app ? nullptr : (tree ? tree->get_node(t.id) : nullptr);
+    if (!t.app && !n) return -ENOENT;
     int r = sd_bus_message_open_container(m, 'r', "(so)(so)(so)iiassusau");
     if (r < 0) return r;
-    const Node* n = t.app ? nullptr : tree->get_node(t.id);
     if (t.app) {
         append_app_ref(m);
     } else {

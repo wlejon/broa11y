@@ -157,27 +157,27 @@ void decorateA11yNode(ObjectBuilder& b) {
     b.def("setBounds", 4, [](Value self, std::span<const Value> args) -> Value {
         const NodeId id = nodeIdOf(self);
         ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
+        RectF r{};
         if (reader.isObject(0)) {
             const auto& o = reader.getPersistent(0);
-            RectF r{
+            r = RectF{
                 .x = ArgReader::getPropDouble(o, "x"),
                 .y = ArgReader::getPropDouble(o, "y"),
                 .width = ArgReader::getPropDouble(o, "width", ArgReader::getPropDouble(o, "w")),
                 .height = ArgReader::getPropDouble(o, "height", ArgReader::getPropDouble(o, "h"))
             };
-            n->set_bounds(r);
-            return ev::fromBool(true);
+        } else {
+            r = RectF{
+                .x = reader.getDouble(0),
+                .y = reader.getDouble(1),
+                .width = reader.getDouble(2),
+                .height = reader.getDouble(3)
+            };
         }
-        RectF r{
-            .x = reader.getDouble(0),
-            .y = reader.getDouble(1),
-            .width = reader.getDouble(2),
-            .height = reader.getDouble(3)
-        };
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
         n->set_bounds(r);
         return ev::fromBool(true);
     });
@@ -185,13 +185,13 @@ void decorateA11yNode(ObjectBuilder& b) {
     b.def("setState", 2, [](Value self, std::span<const Value> args) -> Value {
         const NodeId id = nodeIdOf(self);
         ArgReader reader(args);
+        State s = parseState(reader.getString(0));
+        if (s == State::Count) return ev::fromBool(false);
+        bool val = reader.has(1) ? reader.getBool(1) : true;
         auto tree = activeTree();
         if (!tree) return ev::fromBool(false);
         auto n = tree->get_node(id);
         if (!n) return ev::fromBool(false);
-        State s = parseState(reader.getString(0));
-        if (s == State::Count) return ev::fromBool(false);
-        bool val = reader.has(1) ? reader.getBool(1) : true;
         n->set_state(s, val);
         return ev::fromBool(true);
     });
@@ -199,27 +199,27 @@ void decorateA11yNode(ObjectBuilder& b) {
     b.def("setValue", 4, [](Value self, std::span<const Value> args) -> Value {
         const NodeId id = nodeIdOf(self);
         ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
+        ValueRange vr{};
         if (reader.isObject(0)) {
             const auto& o = reader.getPersistent(0);
-            ValueRange vr{
+            vr = ValueRange{
                 .current = ArgReader::getPropDouble(o, "current"),
                 .minimum = ArgReader::getPropDouble(o, "minimum", ArgReader::getPropDouble(o, "min", 0.0)),
                 .maximum = ArgReader::getPropDouble(o, "maximum", ArgReader::getPropDouble(o, "max", 100.0)),
                 .step = ArgReader::getPropDouble(o, "step", 1.0)
             };
-            n->set_value(vr);
-            return ev::fromBool(true);
+        } else {
+            vr = ValueRange{
+                .current = reader.getDouble(0),
+                .minimum = reader.has(1) ? reader.getDouble(1) : 0.0,
+                .maximum = reader.has(2) ? reader.getDouble(2) : 100.0,
+                .step = reader.has(3) ? reader.getDouble(3) : 1.0
+            };
         }
-        ValueRange vr{
-            .current = reader.getDouble(0),
-            .minimum = reader.has(1) ? reader.getDouble(1) : 0.0,
-            .maximum = reader.has(2) ? reader.getDouble(2) : 100.0,
-            .step = reader.has(3) ? reader.getDouble(3) : 1.0
-        };
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
         n->set_value(vr);
         return ev::fromBool(true);
     });
@@ -227,45 +227,47 @@ void decorateA11yNode(ObjectBuilder& b) {
     b.def("setText", 1, [](Value self, std::span<const Value> args) -> Value {
         const NodeId id = nodeIdOf(self);
         ArgReader reader(args);
+        std::string text = reader.getString(0);
         auto tree = activeTree();
         if (!tree) return ev::fromBool(false);
         auto n = tree->get_node(id);
         if (!n) return ev::fromBool(false);
-        n->set_text(reader.getString(0));
+        n->set_text(std::move(text));
         return ev::fromBool(true);
     });
 
     b.def("setCaretOffset", 1, [](Value self, std::span<const Value> args) -> Value {
         const NodeId id = nodeIdOf(self);
         ArgReader reader(args);
+        int offset = reader.getInt(0);
         auto tree = activeTree();
         if (!tree) return ev::fromBool(false);
         auto n = tree->get_node(id);
         if (!n) return ev::fromBool(false);
-        n->set_caret_offset(reader.getInt(0));
+        n->set_caret_offset(offset);
         return ev::fromBool(true);
     });
 
     b.def("setSelection", 2, [](Value self, std::span<const Value> args) -> Value {
         const NodeId id = nodeIdOf(self);
         ArgReader reader(args);
+        TextRange tr{};
+        if (reader.isObject(0)) {
+            const auto& o = reader.getPersistent(0);
+            tr = TextRange{
+                .start_offset = ArgReader::getPropInt(o, "startOffset", ArgReader::getPropInt(o, "start")),
+                .end_offset = ArgReader::getPropInt(o, "endOffset", ArgReader::getPropInt(o, "end"))
+            };
+        } else {
+            tr = TextRange{
+                .start_offset = reader.getInt(0),
+                .end_offset = reader.getInt(1)
+            };
+        }
         auto tree = activeTree();
         if (!tree) return ev::fromBool(false);
         auto n = tree->get_node(id);
         if (!n) return ev::fromBool(false);
-        if (reader.isObject(0)) {
-            const auto& o = reader.getPersistent(0);
-            TextRange tr{
-                .start_offset = ArgReader::getPropInt(o, "startOffset", ArgReader::getPropInt(o, "start")),
-                .end_offset = ArgReader::getPropInt(o, "endOffset", ArgReader::getPropInt(o, "end"))
-            };
-            n->set_selection(tr);
-            return ev::fromBool(true);
-        }
-        TextRange tr{
-            .start_offset = reader.getInt(0),
-            .end_offset = reader.getInt(1)
-        };
         n->set_selection(tr);
         return ev::fromBool(true);
     });
@@ -273,47 +275,50 @@ void decorateA11yNode(ObjectBuilder& b) {
     b.def("setAttribute", 2, [](Value self, std::span<const Value> args) -> Value {
         const NodeId id = nodeIdOf(self);
         ArgReader reader(args);
+        std::string k = reader.getString(0);
+        std::string v = reader.getString(1);
         auto tree = activeTree();
         if (!tree) return ev::fromBool(false);
         auto n = tree->get_node(id);
         if (!n) return ev::fromBool(false);
-        n->set_attribute(reader.getString(0), reader.getString(1));
+        n->set_attribute(std::move(k), std::move(v));
         return ev::fromBool(true);
     });
 
     b.def("getAttribute", 1, [](Value self, std::span<const Value> args) -> Value {
         const NodeId id = nodeIdOf(self);
         ArgReader reader(args);
+        std::string k = reader.getString(0);
         auto tree = activeTree();
         if (!tree) return ev::null();
         auto n = tree->get_node(id);
         if (!n) return ev::null();
-        auto attr = n->get_attribute(reader.getString(0));
+        auto attr = n->get_attribute(k);
         return attr ? ev::fromUtf8(*attr) : ev::null();
     });
 
     b.def("addAction", 3, [](Value self, std::span<const Value> args) -> Value {
         const NodeId id = nodeIdOf(self);
         ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
+        ActionDescriptor ad{};
         if (reader.isObject(0)) {
             const auto& o = reader.getPersistent(0);
-            ActionDescriptor ad{
+            ad = ActionDescriptor{
                 .name = ArgReader::getPropString(o, "name"),
                 .description = ArgReader::getPropString(o, "description"),
                 .key_binding = ArgReader::getPropString(o, "keyBinding", ArgReader::getPropString(o, "key_binding"))
             };
-            n->add_action(std::move(ad));
-            return ev::fromBool(true);
+        } else {
+            ad = ActionDescriptor{
+                .name = reader.getString(0),
+                .description = reader.getString(1),
+                .key_binding = reader.getString(2)
+            };
         }
-        ActionDescriptor ad{
-            .name = reader.getString(0),
-            .description = reader.getString(1),
-            .key_binding = reader.getString(2)
-        };
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
         n->add_action(std::move(ad));
         return ev::fromBool(true);
     });
@@ -321,10 +326,6 @@ void decorateA11yNode(ObjectBuilder& b) {
     b.def("performAction", 2, [](Value self, std::span<const Value> args) -> Value {
         const NodeId id = nodeIdOf(self);
         ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree) return ev::fromBool(false);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
         std::string act = reader.getString(0);
         ActionParams params;
         if (reader.isObject(1)) {
@@ -350,6 +351,10 @@ void decorateA11yNode(ObjectBuilder& b) {
                 params.range_val.end_offset = ArgReader::getPropInt(r, "endOffset");
             }
         }
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
         return ev::fromBool(n->perform_action(act, params));
     });
 
@@ -728,12 +733,8 @@ void installTreeOnto(Value a11yObj) {
     // bro.a11y.performAction(nodeId, actionName, params?) -> boolean
     a11y.def("performAction", 3, [](Value, std::span<const Value> args) -> Value {
         ArgReader reader(args);
-        auto tree = activeTree();
-        if (!tree || !reader.isNumber(0) || !reader.isString(1)) return ev::fromBool(false);
+        if (!reader.isNumber(0) || !reader.isString(1)) return ev::fromBool(false);
         uint64_t id = reader.getUint64(0);
-        auto n = tree->get_node(id);
-        if (!n) return ev::fromBool(false);
-
         std::string act = reader.getString(1);
         ActionParams params;
         if (reader.isObject(2)) {
@@ -759,6 +760,10 @@ void installTreeOnto(Value a11yObj) {
                 params.range_val.end_offset = ArgReader::getPropInt(r, "endOffset");
             }
         }
+        auto tree = activeTree();
+        if (!tree) return ev::fromBool(false);
+        auto n = tree->get_node(id);
+        if (!n) return ev::fromBool(false);
         return ev::fromBool(n->perform_action(act, params));
     });
 }
