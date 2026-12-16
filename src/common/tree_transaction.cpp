@@ -29,11 +29,7 @@ void Tree::commit_transaction() {
     batched_events_.clear();
 
     for (const auto& ev : events) {
-        for (const auto& [_, cb] : listeners_) {
-            if (cb) {
-                cb(ev);
-            }
-        }
+        dispatch_event(ev);
     }
 }
 

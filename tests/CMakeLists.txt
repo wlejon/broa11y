@@ -23,6 +23,7 @@ broa11y_test(test_transaction SOURCES test_transaction.cpp)
 broa11y_test(test_actions SOURCES test_actions.cpp)
 broa11y_test(test_text_index SOURCES test_text_index.cpp)
 broa11y_test(test_terminal_a11y SOURCES test_terminal_a11y.cpp)
+broa11y_test(test_hardening SOURCES test_hardening.cpp)
 
 if(WIN32)
     # A hidden window serves the providers; a second process is the UIA client

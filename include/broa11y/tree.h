@@ -9,6 +9,7 @@
 #include <queue>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace broa11y {
@@ -57,14 +58,17 @@ public:
     template <typename Callback>
     void for_each_dfs(Callback&& cb) const {
         if (root_id_ == kInvalidNodeId) return;
-        traverse_dfs(root_id_, cb);
+        std::unordered_set<NodeId> visited;
+        traverse_dfs(root_id_, cb, visited);
     }
 
     template <typename Callback>
     void for_each_bfs(Callback&& cb) const {
         if (root_id_ == kInvalidNodeId) return;
+        std::unordered_set<NodeId> visited;
         std::queue<NodeId> q;
         q.push(root_id_);
+        visited.insert(root_id_);
         while (!q.empty()) {
             NodeId current = q.front();
             q.pop();
@@ -72,7 +76,9 @@ public:
             if (!node) continue;
             if (!cb(node)) return;
             for (NodeId child_id : node->children_ids()) {
-                q.push(child_id);
+                if (visited.insert(child_id).second) {
+                    q.push(child_id);
+                }
             }
         }
     }
@@ -106,13 +112,18 @@ private:
     void notify_caret_moved(NodeId id, int32_t old_offset, int32_t new_offset);
     void notify_selection_changed(NodeId id, const TextRange& selection);
 
+    bool remove_node_impl(NodeId id, std::unordered_set<NodeId>& visiting);
+    [[nodiscard]] NodeId hit_test_from_impl(NodeId start_id, PointF point,
+                                            std::unordered_set<NodeId>& visited) const;
+
     template <typename Callback>
-    bool traverse_dfs(NodeId id, Callback&& cb) const {
+    bool traverse_dfs(NodeId id, Callback&& cb, std::unordered_set<NodeId>& visited) const {
+        if (!visited.insert(id).second) return true;
         const Node* node = get_node(id);
         if (!node) return true;
         if (!cb(node)) return false;
         for (NodeId child_id : node->children_ids()) {
-            if (!traverse_dfs(child_id, cb)) return false;
+            if (!traverse_dfs(child_id, cb, visited)) return false;
         }
         return true;
     }

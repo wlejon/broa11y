@@ -142,6 +142,14 @@ bool Tree::add_node(std::unique_ptr<Node> node, NodeId parent_id, size_t index) 
 }
 
 bool Tree::remove_node(NodeId id) {
+    std::unordered_set<NodeId> visiting;
+    return remove_node_impl(id, visiting);
+}
+
+bool Tree::remove_node_impl(NodeId id, std::unordered_set<NodeId>& visiting) {
+    if (!visiting.insert(id).second) {
+        return false;
+    }
     auto it = nodes_.find(id);
     if (it == nodes_.end()) {
         return false;
@@ -160,6 +168,9 @@ bool Tree::remove_node(NodeId id) {
         }
     }
 
+    // Copy children before callbacks (clear_focus / child removals) may rehash nodes_
+    std::vector<NodeId> children_copy = node->children_ids();
+
     if (focused_node_id_ == id) {
         clear_focus();
     }
@@ -168,17 +179,23 @@ bool Tree::remove_node(NodeId id) {
     }
 
     // Recursively remove children
-    std::vector<NodeId> children_copy = node->children_ids();
     for (NodeId child_id : children_copy) {
-        remove_node(child_id);
+        remove_node_impl(child_id, visiting);
     }
 
     notify_node_removed(id, parent_id, old_index);
+
+    // Re-lookup: a listener during clear_focus / notify_node_removed may have
+    // mutated or rehashed nodes_ (or already erased id).
+    auto final_it = nodes_.find(id);
+    if (final_it == nodes_.end()) {
+        return true;
+    }
     if (in_transaction_ && transaction_backup_) {
         // Keep the node (and its action handler) alive: a rollback puts it back.
-        transaction_backup_->removed_nodes.push_back(std::move(it->second));
+        transaction_backup_->removed_nodes.push_back(std::move(final_it->second));
     }
-    nodes_.erase(it);
+    nodes_.erase(final_it);
     return true;
 }
 
@@ -191,8 +208,10 @@ bool Tree::reparent_node(NodeId id, NodeId new_parent_id, size_t index) {
         // would make a cycle no traversal returns from.
         const Node* p = get_node(new_parent_id);
         if (!p) return false;
+        std::unordered_set<NodeId> seen;
         for (; p; p = get_node(p->parent_id())) {
             if (p->id() == id) return false;
+            if (!seen.insert(p->id()).second) return false;
         }
     }
 
@@ -204,6 +223,14 @@ bool Tree::reparent_node(NodeId id, NodeId new_parent_id, size_t index) {
             old_parent->remove_child_id(id);
             notify_node_removed(id, old_parent_id, old_idx >= 0 ? static_cast<size_t>(old_idx) : 0);
         }
+    }
+
+    // Re-lookup after listener callback in case id or new_parent_id was deleted.
+    node = get_node(id);
+    if (!node) return false;
+    if (new_parent_id != kInvalidNodeId && !get_node(new_parent_id)) {
+        node->set_parent_id(kInvalidNodeId);
+        return false;
     }
 
     node->set_parent_id(new_parent_id);
@@ -229,14 +256,20 @@ const Node* Tree::focused_node() const noexcept {
 bool Tree::set_focus(NodeId id) {
     if (id == focused_node_id_) return true;
 
-    Node* new_focus = (id != kInvalidNodeId) ? get_node(id) : nullptr;
-    if (id != kInvalidNodeId && !new_focus) return false;
+    if (id != kInvalidNodeId && !get_node(id)) return false;
 
     NodeId prev_id = focused_node_id_;
     Node* prev_focus = get_node(prev_id);
     if (prev_focus) {
         prev_focus->states().reset(State::Focused);
         notify_state_changed(prev_id, State::Focused, false);
+    }
+
+    // Re-lookup after listener callback in case id was removed during notify.
+    Node* new_focus = (id != kInvalidNodeId) ? get_node(id) : nullptr;
+    if (id != kInvalidNodeId && !new_focus) {
+        focused_node_id_ = kInvalidNodeId;
+        return false;
     }
 
     focused_node_id_ = id;
@@ -260,7 +293,9 @@ void Tree::clear_focus() {
     set_focus(kInvalidNodeId);
 }
 
-NodeId Tree::hit_test_from(NodeId start_id, PointF point) const {
+NodeId Tree::hit_test_from_impl(NodeId start_id, PointF point,
+                                std::unordered_set<NodeId>& visited) const {
+    if (!visited.insert(start_id).second) return kInvalidNodeId;
     const Node* node = get_node(start_id);
     if (!node) return kInvalidNodeId;
 
@@ -272,13 +307,18 @@ NodeId Tree::hit_test_from(NodeId start_id, PointF point) const {
     const auto& children = node->children_ids();
     for (auto it = children.rbegin(); it != children.rend(); ++it) {
         NodeId child_id = *it;
-        NodeId hit = hit_test_from(child_id, point);
+        NodeId hit = hit_test_from_impl(child_id, point, visited);
         if (hit != kInvalidNodeId) {
             return hit;
         }
     }
 
     return start_id;
+}
+
+NodeId Tree::hit_test_from(NodeId start_id, PointF point) const {
+    std::unordered_set<NodeId> visited;
+    return hit_test_from_impl(start_id, point, visited);
 }
 
 NodeId Tree::hit_test(PointF point) const {
@@ -332,8 +372,16 @@ void Tree::dispatch_event(const Event& event) {
         batched_events_.push_back(event);
         return;
     }
-    for (const auto& [_, cb] : listeners_) {
-        if (cb) {
+    // Snapshot listeners so callbacks can safely add or remove listeners.
+    std::vector<EventListenerId> ids;
+    ids.reserve(listeners_.size());
+    for (const auto& [lid, _] : listeners_) {
+        ids.push_back(lid);
+    }
+    for (EventListenerId lid : ids) {
+        auto it = listeners_.find(lid);
+        if (it != listeners_.end() && it->second) {
+            EventListener cb = it->second;
             cb(event);
         }
     }
