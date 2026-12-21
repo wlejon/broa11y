@@ -1,9 +1,5 @@
 # broa11y Model, Platform Bridges & Tests
 
-This document details `broa11y`'s tree model, text indexing, terminal adapter,
-platform accessibility bridges (AT-SPI 2, UI Automation, NSAccessibility),
-build options, and test suites.
-
 ## Accessibility Model
 
 The application owns a `Tree` of `Node`s carrying role, name, description,
@@ -73,12 +69,11 @@ Explicitly not modelled:
 
 ## CMake Options & Dependency Resolution
 
-- `BROA11Y_BUILD_TESTS`: Build tests (default `ON` when top-level, `OFF` when
-  included via `add_subdirectory`).
-- `BROA11Y_COVERAGE`: Instrument the build for `gcov` coverage (GCC/Clang).
-- `BROA11Y_ENABLE_API`: Build the standalone Bronze JavaScript API (default
-  `ON` when top-level; `bronze` with `brass` resolved from `../bronze` or
-  fetched from GitHub `main` via `cmake/bro_deps.cmake`).
+| Option | Default | Effect |
+|---|---|---|
+| `BROA11Y_BUILD_TESTS` | `ON` top-level / `OFF` embedded | Build the `ctest` suite |
+| `BROA11Y_ENABLE_API` | `ON` top-level / `OFF` embedded | Build `broa11y_api` (resolves `bronze` + `brass` via `cmake/bro_deps.cmake`) |
+| `BROA11Y_COVERAGE` | `OFF` | Atomic `gcov` instrumentation (GCC/Clang, top-level only) |
 
 Ecosystem consumers declare `broa11y` via `bro_dependency()`: an existing
 target wins, else `../broa11y`, else GitHub `main` fetched at configure
@@ -95,6 +90,7 @@ and print the reason so `ctest` marks them skipped.
 | `test_tree`, `test_transaction`, `test_actions` | Everywhere | In-process | Navigation, hit testing, focus, cycle-free reparenting, commit/rollback (removed subtrees come back), actions only through handlers |
 | `test_text_index` | Everywhere | In-process | UTF-8 / character / UTF-16 conversions, invalid input, unit boundaries |
 | `test_terminal_a11y` | Everywhere | In-process | Grid as text, cursor and selection mapping, non-ASCII rows |
+| `test_hardening` | Everywhere | In-process | Re-entrant listeners, cycle rejection, dangling IDs, malformed UTF-8, NaN bounds |
 | `test_win_uia` | Windows | Hidden HWND + separate UIA client process | Hidden window serves providers; a second process using `IUIAutomation` (as Narrator does) reads the tree, drives Invoke / Toggle / Value / RangeValue / Text / focus, and checks property, structure, and notification events |
 | `test_linux_atspi` | Linux | Private D-Bus session bus + `at-spi-bus-launcher` + `at-spi2-registryd` | Private session bus with real AT-SPI registry; a second process built on `libatspi` (Orca's library) discovers the app from desktop root, reads the tree, drives actions/values/text/selection/focus, and waits for events |
 | `test_mac_bridge` | macOS | Real `NSWindow` + view | AppKit window traversal reaches tree; elements are read and driven through NSAccessibility protocol |

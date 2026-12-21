@@ -1,4 +1,4 @@
-# broa11y — Agent Guide
+# broa11y: Agent Guide
 
 ## Role & API Surface
 - **Role**: Cross-platform C++20 accessibility tree, transaction batching, terminal-grid text adapter, and native screen-reader bridges (Linux AT-SPI 2 via `sd-bus`, Windows UI Automation, macOS NSAccessibility).
@@ -9,13 +9,13 @@
 ## Build & Test
 ```bash
 # Linux / macOS (Ninja)
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel 4
-ctest --test-dir build --output-on-failure
+cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-release
+ctest --test-dir build-release --output-on-failure
 
-# Windows (MSVC / Visual Studio 2022)
+# Windows (MSVC / Visual Studio)
 cmake -B build
-cmake --build build --config Release --parallel 4
+cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 - Top-level Ninja builds set `BRO_COMPILE_JOBS` (default 4) and `BRO_LINK_JOBS` (default 2) job pools.
@@ -25,9 +25,9 @@ ctest --test-dir build -C Release --output-on-failure
 ## CMake Targets & Options
 - **Targets**: `broa11y` (alias `broa11y::broa11y`, static library) and optional `broa11y_api`.
 - **Options**:
-  - `BROA11Y_BUILD_TESTS` (`ON` top-level / `OFF` embedded) — build ctest suite.
-  - `BROA11Y_ENABLE_API` (`ON` top-level / `OFF` embedded) — build `broa11y_api`.
-  - `BROA11Y_COVERAGE` (`OFF`) — atomic gcov instrumentation (GCC/Clang, top-level only).
+  - `BROA11Y_BUILD_TESTS` (`ON` top-level / `OFF` embedded): build the ctest suite.
+  - `BROA11Y_ENABLE_API` (`ON` top-level / `OFF` embedded): build `broa11y_api`.
+  - `BROA11Y_COVERAGE` (`OFF`): atomic gcov instrumentation (GCC/Clang, top-level only).
 
 ## Dependencies
 - Core `broa11y`: zero sibling dependencies.
@@ -37,10 +37,10 @@ ctest --test-dir build -C Release --output-on-failure
 - Optional `broa11y_api`: resolves `bronze` (`GITHUB wlejon/bronze`, pulling `brass`) via `cmake/bro_deps.cmake` (existing target → sibling `../<name>` → GitHub `main` head; no git submodules or commit pins).
 
 ## Directory Map
-- `include/broa11y/` — public headers (`broa11y.h`, `api.h`, `version.h`, `tree.h`, `node.h`, `role.h`, `state.h`, `action.h`, `events.h`, `types.h`, `terminal.h`, `bridge.h`, `linux_bridge.h`, `win_bridge.h`, `mac_bridge.h`).
-- `src/` — `common/`, `linux/` (AT-SPI 2), `win/` (UIA), `mac/` (NSAccessibility), and `api/`.
-- `tests/` — core tests, `test_linux_atspi` + `atspi_client`, `test_win_uia`, `test_mac_bridge.mm`, and `test_a11y_api.cpp`.
-- `docs/bridges.md` — accessibility model, platform bridges, and test matrix.
+- `include/broa11y/`: public headers (`broa11y.h`, `api.h`, `version.h`, `tree.h`, `node.h`, `role.h`, `state.h`, `action.h`, `events.h`, `types.h`, `terminal.h`, `bridge.h`, `linux_bridge.h`, `win_bridge.h`, `mac_bridge.h`).
+- `src/`: `common/`, `linux/` (AT-SPI 2), `win/` (UIA), `mac/` (NSAccessibility), and `api/`.
+- `tests/`: core and hardening tests, `test_linux_atspi` + `atspi_client`, `test_win_uia` (`test_win_uia.cpp` + `test_win_uia_client.cpp`), `test_mac_bridge.mm`, and `test_a11y_api.cpp`.
+- `docs/bridges.md`: accessibility model, platform bridges, and test matrix.
 
 ## Invariants
 - Keep every source and documentation file strictly under 1,000 lines; decompose oversized files.

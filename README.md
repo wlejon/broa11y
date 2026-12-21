@@ -77,14 +77,16 @@ bro_dependency(broa11y)
 target_link_libraries(your_target PRIVATE broa11y::broa11y)
 ```
 
-Options: `BROA11Y_BUILD_TESTS`, `BROA11Y_COVERAGE`, `BROA11Y_ENABLE_API`
-(standalone Bronze JS binding; default `ON` when top-level, resolving `bronze` via `bro_dependency()`).
+Options:
+- `BROA11Y_BUILD_TESTS`: build the `ctest` suite (`ON` when top-level, `OFF` when embedded).
+- `BROA11Y_ENABLE_API`: build `broa11y_api`, the standalone Bronze JS binding (`ON` when top-level, resolving `bronze` via `bro_dependency()`).
+- `BROA11Y_COVERAGE`: enable atomic `gcov` instrumentation on GCC/Clang (`OFF`, top-level only).
 
 ## Documentation
 
-- [Model, Platform Bridges & Tests](docs/bridges.md) — full node/event/text
-  model, terminal grid mapping, header table, AT-SPI / UIA / NSAccessibility
-  details, coordinate spaces, non-goals, and test matrix.
+- [Model, Platform Bridges & Tests](docs/bridges.md): node/event/text model,
+  terminal grid mapping, header table, AT-SPI / UIA / NSAccessibility details,
+  coordinate spaces, non-goals, and test matrix.
 
 ## License
 
