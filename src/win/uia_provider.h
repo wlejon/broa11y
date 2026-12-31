@@ -37,7 +37,8 @@ struct Context : std::enable_shared_from_this<Context> {
     // The cached provider for a node, created on first use; null when the node
     // is not in the tree. The returned pointer is borrowed.
     NodeProvider* provider(NodeId id);
-    // Disconnects and drops a node's provider (node removed).
+    // Lets go of a node's provider (node removed): a client that holds it is
+    // told the element is not available.
     void drop(NodeId id);
     // Disconnects and drops every provider (bridge shutdown).
     void drop_all();

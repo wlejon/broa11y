@@ -23,7 +23,9 @@ void Context::drop(NodeId id) {
     if (it == providers.end()) return;
     NodeProvider* p = it->second;
     providers.erase(it);
-    UiaDisconnectProvider(static_cast<IRawElementProviderSimple*>(p));
+    // (Not UiaDisconnectProvider: it waits for the client, several milliseconds
+    // an element, on the thread that draws. One a client still holds finds its
+    // node gone, and says so, until the client lets go of it.)
     p->Release();
 }
 
